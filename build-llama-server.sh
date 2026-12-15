@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build llama-server with Metal (Apple GPU) enabled, self-contained in .deps/.
 #
-# llama.cpp commit is pinned to the same tree that already supports Qwen3-ASR
-# audio (mtmd) and the /v1/audio/transcriptions route.
+# llama.cpp commit is pinned to v1.1.1 (2026-12-04), which supports Qwen3-ASR
+# audio (mtmd) and includes the fix for placing the transcription prompt in the
+# system turn instead of beside the audio (#33135).
 #
 #   ./build-llama-server.sh              # build only
 #   ./build-llama-server.sh --install    # build + copy to ./bin/
@@ -12,23 +13,35 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PINNED_LLAMA="803b7fcae893e9caaee3921779628fef83ac0965"
+PINNED_LLAMA="1579b02545274244eb159d204218d8dfab37baf0"
 SRC="$SCRIPT_DIR/.deps/llama.cpp"
 BUILD="$SRC/build"
 
 mkdir -p "$SRC"
 
+STAMP="$SRC/.pin"
 echo "==> 1/3 拉取 llama.cpp (pin $PINNED_LLAMA)"
-if [ ! -d "$SRC/.git" ]; then
-  git init -q "$SRC"
-  git -C "$SRC" remote add origin https://github.com/ggml-org/llama.cpp.git
-  git -C "$SRC" fetch --depth 1 origin "$PINNED_LLAMA"
-  git -C "$SRC" checkout -q FETCH_HEAD
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$PINNED_LLAMA" ] && [ -f "$SRC/CMakeLists.txt" ]; then
+  echo "      已存在 $SRC 且 pin 匹配, 跳过下载"
 else
-  echo "      已存在 $SRC, 跳过拉取 (如需重置可删除 .deps/llama.cpp)"
+  echo "      下载 tarball (codeload.github.com)"
+  TMP="$(mktemp -d)"
+  curl -fL --retry 3 --connect-timeout 15 \
+    "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$PINNED_LLAMA" \
+    -o "$TMP/llama.cpp.tar.gz"
+  # 清掉旧源码, 保留 build/ 以复用编译缓存
+  find "$SRC" -mindepth 1 -maxdepth 1 ! -name build -exec rm -rf {} +
+  tar -xzf "$TMP/llama.cpp.tar.gz" -C "$SRC" --strip-components=1
+  echo "$PINNED_LLAMA" > "$STAMP"
+  rm -rf "$TMP"
 fi
 
 echo "==> 2/3 配置编译 (GGML_METAL=ON)"
+# 项目目录移动过的话旧 CMakeCache 指向失效路径, 必须清掉重建
+if [ -f "$BUILD/CMakeCache.txt" ] && ! grep -q "CMAKE_HOME_DIRECTORY:INTERNAL=$SRC\$" "$BUILD/CMakeCache.txt"; then
+  echo "      检测到失效的 CMakeCache, 清理 build/"
+  rm -rf "$BUILD"
+fi
 cmake -S "$SRC" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=Release \
   -DGGML_METAL=ON \

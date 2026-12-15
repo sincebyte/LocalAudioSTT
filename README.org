@@ -56,7 +56,7 @@ OpenAI 语音接口的工具，填个 URL 就能直接用本地转写。
 
 - macOS，M 系芯片最好（能吃 Metal）；
 - Xcode 命令行工具（git / cmake / clang 有就行）；
-- 硬盘剩 ~5GB（原精度 bf16 模型 4.7GB），内存 16GB 够用；
+- 硬盘剩 ~3GB（Q8_0 模型 2.4GB），内存 16GB 够用；
 - （可选）=pip install cn2an= 让数字转换生效。
 
 * 三步跑起来
@@ -70,13 +70,13 @@ OpenAI 语音接口的工具，填个 URL 就能直接用本地转写。
 产物放在 =bin/llama-server=。只编这一次；以后换机器重跑一遍即可。
 （需要联网拉 llama.cpp 源码；也可以先手动放一份到 =.deps/llama.cpp= 跳过下载。）
 
-** 2. 下载模型（原精度 bf16，约 4.7 GB）
+** 2. 下载模型（Q8_0，约 2.4 GB）
 
 #+BEGIN_SRC bash
 ./download-models.sh
 #+END_SRC
 
-拉的是 ggml-org 官方 bf16 原精度版（主模型 4.1GB + 音频投影 mmproj 0.6GB）。网络不稳定时脚本会
+拉的是 ggml-org 官方 Q8_0 量化版（主模型 2.0GB + 音频投影 mmproj 0.34GB）。网络不稳定时脚本会
 自动断点续传、失败切镜像，放心跑。
 
 ** 3. 启动
@@ -132,9 +132,10 @@ curl http://127.0.0.1:8011/v1/audio/transcriptions -F file=@/tmp/某段.wav
 - **还能再省点内存吗？**
   可以：QASR_PARALLEL=1 只留 1 个槽，或 QASR_CTX=2048 再把上下文砍半。
 
-- **想更小更快？**
-  换 Q8_0 量化版：把 QASR_MODEL/QASR_MMPROJ 指到 gguf/ 里的 *-Q8_0.gguf
-  （约 2.5GB，内存减半、速度约快一倍，ASR 质量差异极小）。
+- **想更小更快 / 更高精度？**
+  默认已是 Q8_0（约 2.4GB，解码约快 1.6 倍、省约 2GB 内存，ASR 质量与 bf16 逐字一致）。
+  想要最高原精度可切 bf16：把 QASR_MODEL/QASR_MMPROJ 指到 gguf/ 里的 *-bf16.gguf
+  （约 4.7GB，更慢更占内存；M1 Pro 16G 上不推荐）。
 
 - **提示词是干嘛的？**
   启动时会给模型一段精简提示词当“偏置”，告诉它语言范围、别把指令词听岔之类。
@@ -175,6 +176,7 @@ curl http://127.0.0.1:8011/v1/audio/transcriptions -F file=@/tmp/某段.wav
 
 * 备注
 
-- 性能参考（M1 Pro + Metal + bf16）：约 7 秒的中文语音，带整理层全链路 ~1s（bf16 比 Q8_0 约慢一倍）。
+- 性能参考（M1 Pro + Metal + Q8_0）：约 7–10 秒的中文语音，带整理层全链路 ~0.6–0.9s。
+  同段音频 Q8_0 与 bf16 输出逐字一致，但解码快约 1.6–1.7 倍、少占约 2GB 内存。
 - 模型文件（gguf/、.deps/、bin/）都在 .gitignore 里，不入 git；换机器后按上面
   三步重建即可。

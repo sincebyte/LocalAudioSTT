@@ -2,7 +2,7 @@
 # One-click start of the Qwen3-ASR-1.7B transcription service.
 #
 # Runs in the BACKGROUND:
-#   1. llama-server (Metal) hosting Qwen3-ASR-1.7B bf16 + mmproj  -> :ENGINE_PORT
+#   1. llama-server (Metal) hosting Qwen3-ASR-1.7B Q8_0 + mmproj  -> :ENGINE_PORT
 #   2. the Python OpenAI-compatible wrapper with cleanup pipeline  -> :SERVICE_PORT
 #
 #   ./start-server.sh
@@ -25,8 +25,8 @@ HOST="${QASR_HOST:-127.0.0.1}"
 SERVICE_PORT="${QASR_PORT:-8011}"
 ENGINE_PORT="${QASR_ENGINE_PORT:-8083}"
 ENGINE="${QASR_ENGINE_BIN:-$SCRIPT_DIR/bin/llama-server}"
-MODEL="${QASR_MODEL:-$SCRIPT_DIR/gguf/Qwen3-ASR-1.7B-bf16.gguf}"
-MMPROJ="${QASR_MMPROJ:-$SCRIPT_DIR/gguf/mmproj-Qwen3-ASR-1.7B-bf16.gguf}"
+MODEL="${QASR_MODEL:-$SCRIPT_DIR/gguf/Qwen3-ASR-1.7B-Q8_0.gguf}"
+MMPROJ="${QASR_MMPROJ:-$SCRIPT_DIR/gguf/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf}"
 ORGANIZER="${QASR_ORGANIZER:-rule}"
 NGL="${QASR_NGL:-99}"
 # 注意: -c 是"总上下文", 会被并行槽平分(parallel=2 时每槽 = CTX/2)。
@@ -64,7 +64,7 @@ LOG_RAW="${QASR_LOG_RAW:-1}"
 # 自然输出、口头语与数字规范化已在 rule 档/ITN 确定性完成), 保留语言约束/纠错/
 # 专名准确, 并含指令词逻辑: 听到 发送 / clear 指令词时单独成句并触发断句。
 # 置空 QASR_PROMPT='' 则用引擎内置默认 ASR 提示。
-PROMPT="${QASR_PROMPT:-语音转写：说话人只说中文和英文，以中文为主。结合上下文纠正同音错别字，人名、地名尽量准确。注意：若听到指令词“发送”或“clear”，把它作为独立的指令单独成句，并在指令词处触发断句。}"
+PROMPT="${QASR_PROMPT:-语音转写：说话人只说中文和英文，中英混说是常态，英文必须保留英文字母原样，不许翻译或音译成中文。结合上下文纠正同音错别字，人名、地名、术语务必准确。下列术语按原样输出：Qwen、Qwen3-ASR、llama.cpp、GGUF、MLX、MacBERT、pycorrector、llmfit、DeepSeek、Instruct、JSON、API、token。例如在讨论模型时，听到“千万”应为 Qwen。若听到指令词“发送”或“clear”，把它作为独立的指令单独成句，并在指令词处触发断句。}"
 LOG_FILE="${QASR_LOG_FILE:-$SCRIPT_DIR/server.log}"
 # Python 解释器: 默认取 PATH 里的 python3 (服务只依赖标准库, 3.9+ 均可);
 # 用 QASR_PYTHON=/path/to/python3 可固定版本(如 pyenv 的 3.14)。
